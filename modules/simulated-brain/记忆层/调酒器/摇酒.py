@@ -4,16 +4,9 @@
 # 基酒=七情六欲；原料=人物设定卡；摇酒=分析想法选基酒（相关/随机/可调）→ 出配方 → 文案由主人侧模型按配方生成。
 import json, os, sys, random, argparse, urllib.request, subprocess
 
-# 发布版路径适配（2026-11-27）：内用版用绝对路径，这里统一走环境变量；SIMBRAIN_ROOT 由使用方指定，未设时落在用户目录。
-import os as _os
-SIMROOT = _os.environ.get("SIMBRAIN_ROOT") or _os.path.expanduser("~/simulated-brain")
-DATA = _os.environ.get("SIMBRAIN_DATA") or _os.path.join(SIMROOT, "data")
-KNOW = _os.environ.get("SIMBRAIN_KNOW") or _os.path.join(SIMROOT, "知识")
-
-
 OLLAMA = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11436/v1/chat/completions')
 BRAIN_MODEL = os.environ.get('BRAIN_MODEL', 'qwen2.5:1.5b-instruct')
-INJECT = os.path.join(DATA,'本地模型注入.py')
+INJECT = '/root/workspace/记忆档案/本地模型注入.py'
 
 CLOUD_API = os.environ.get('CTXC_CLOUD_API', 'http://127.0.0.1:18326/v1/chat/completions')
 CLOUD_KEY = os.environ.get('CTXC_CLOUD_KEY', 'ofm-iVnqctXF-pb0Xf7jCUifSyjZtrrV9wtN')

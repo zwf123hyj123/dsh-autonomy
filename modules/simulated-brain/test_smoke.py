@@ -52,11 +52,17 @@ check("edges.jsonl 可解析", edges is not None, "" if edges is None else "%d �
 
 # 3. 每条规则都有节点
 if nodes:
-    titles = {n.get("title", "") for n in nodes if n.get("kind") == "规则"}
-    ids = [t.split()[0] for t in titles if t.startswith("R-")]
-    missing = [f"R-{i:02d}" for i in range(1, 21) if f"R-{i:02d}" not in ids]
-    check("规则文件与节点一致", len(titles) == n_rules, "文件 %d / 节点 %d" % (n_rules, len(titles)))
-    check("R-01~R-20 都在节点里", not missing, "缺：" + ",".join(missing) if missing else "")
+    import re
+    file_ids = set(re.findall(r'\*\*R-(\d{2})', rules))
+    node_ids = set()
+    for n in nodes:
+        m = re.match(r'R-(\d{2})\b', str(n.get("title", "")))
+        if m:
+            node_ids.add(m.group(1))
+    missing = [f"R-{i:02d}" for i in range(1, 29) if f"{i:02d}" not in node_ids]
+    check("规则文件与节点一致", len(file_ids) == len(node_ids) and file_ids == node_ids,
+          "文件 %d / 节点 %d" % (len(file_ids), len(node_ids)))
+    check("R-01~R-28 都在节点里", not missing, "缺：" + ",".join(missing) if missing else "")
 
 # 4. law 命令能出规则
 r = run("law", "R-11")

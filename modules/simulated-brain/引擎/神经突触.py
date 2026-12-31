@@ -4,17 +4,14 @@
 # 节点=概念；边=带权通道（兴奋/抑制）；赫布学习；用进废退衰减；LTP/LTD；不应期；胜者通吃。
 import os, re, json, glob, random, datetime, collections
 
-# 发布版路径适配（2026-11-27）：内用版用绝对路径，这里统一走环境变量；SIMBRAIN_ROOT 由使用方指定，未设时落在用户目录。
-import os as _os
-SIMROOT = _os.environ.get("SIMBRAIN_ROOT") or _os.path.expanduser("~/simulated-brain")
-DATA = _os.environ.get("SIMBRAIN_DATA") or _os.path.join(SIMROOT, "data")
-KNOW = _os.environ.get("SIMBRAIN_KNOW") or _os.path.join(SIMROOT, "知识")
-
-
-BRAIN = _os.environ.get('BRAIN_ROOT', DATA)
+BRAIN = os.environ.get('BRAIN_ROOT', '/root/workspace/记忆档案')
 SYN = os.path.join(BRAIN, '突触', 'synapses.json')
 FLOW = os.path.join(BRAIN, '突触', '思维流-')
 REG = os.path.join(BRAIN, '发布清单.md')
+# ⚠ 这五个数是**我自己拍的，没有外部依据**（2026-11-27 追查：全文件只此一行定义，无注释、无提交历史、无文献）。
+#   它们互相耦合：DECAY=0.97 每轮乘一次，THR=0.35 —— 0.36 的边衰减后正好 0.349 掉到阈值下方。
+#   所以"一条边算不算强化"取决于这两个数怎么配，而不是知识本身的强度。改 0.98 或 0.34，强边数就会从 117 变成别的数。
+#   处置：保留作"工程参数"（影响显示与筛选），但**不得再当作知识强度的度量对外报数**。
 ETA, DECAY, THR, TOPK, REF = 0.05, 0.97, 0.35, 8, 1
 
 NOISE = ('的', '了', '是', '在', '和', '与', '或', '这', '那', '有', '也', '都', '会', '可以', '需要', '一个', '没有', '不是', '之后', '这个', 'the', 'and', 'this', 'that', 'for', 'from', 'json', 'bash', 'echo', 'true', 'false', 'tmp', 'job', 'background', '触发', '继续')
@@ -54,6 +51,16 @@ def load_nodes():
             continue
         t = os.path.basename(f).replace('.md', '').replace('2026-', '').replace('2025-', '')
         nodes.setdefault(t, {})
+    # 2026-11-27 加：概念词表的术语直接进节点（判据 118/119——不进来，跨门类真突触就永远连不上）
+    try:
+        _txt = open(os.path.join(BRAIN, '知识', '概念词表.md'), encoding='utf-8').read()
+        for _ln in _txt.split('\n'):
+            _w = _ln.strip()
+            if not _w or _w.startswith('#') or _w.startswith('>') or len(_w) > 16:
+                continue
+            nodes.setdefault(_w, {})
+    except Exception:
+        pass
     # 高频概念词（频次≥4 且非噪音）
     cnt = collections.Counter()
     # 2026-11-25 修：只扫未归档（会话卡含系统提示词噪音，与 scan_files 一致）
@@ -124,8 +131,27 @@ def init_edges(syn, nodes):
                 continue
             _key = k(_a, _b)
             _w = min(0.9, 0.3 + int(_d.get('count', 2)) * 0.03)  # 真突触权重高于候选
+            # 2026-11-28 修（本轮机制核查）：floor = 证据底线。
+            #   旧写法里 count=2 的边 w=0.36，被下一次全图衰减乘成 0.349 < THR=0.35，
+            #   于是「自己写的三段论述验过的边」每次都恰好掉在阈值外面——不是知识弱，是算术。
+            #   floor 只记证据给的值，衰减可以把 w 压到 floor 为止，压不穿。
+            #   last_act 记证据日期（笔记写下的那天算被用过一次），免得刚出生的边当天就被当陈旧。
+            _ev = str(_d.get('at', ''))[:10]
             if _key not in syn['edges']:
-                syn['edges'][_key] = {'w': round(_w, 3), 'acts': 0, 'last_act': ''}
+                syn['edges'][_key] = {'w': round(_w, 3), 'acts': 0, 'last_act': _ev,
+                                       'floor': round(_w, 3), 'src': 'knowledge'}
+            else:
+                # 2026-11-27 修：真突触是「已验证共现」，权重不该被随机学习留下的低值挡住
+                _e = syn['edges'][_key]
+                if not _e.get('inh'):
+                    # 2026-11-28 修（判据 192）：floor 跟着证据双向走，不再只取 max。
+                    #   只升不降的 floor ＝ 证据被收回后还挂着「已验证」的牌子。
+                    #   没有学习痕迹（acts==0）的边，权重就是证据权重；有学习痕迹的保留抬升。
+                    _e['floor'] = round(_w, 3)
+                    if int(_e.get('acts', 0) or 0) == 0:
+                        _e['w'] = round(_w, 3)
+                    elif _e['w'] < _w:
+                        _e['w'] = round(_w, 3)
     except FileNotFoundError:
         pass
     # 从候选突触 json 初始化权重（cooccur 归一化）
@@ -141,7 +167,7 @@ def init_edges(syn, nodes):
             key = k(a, b)
             w = min(0.8, 0.2 + it['count'] * 0.02)
             if key not in syn['edges']:
-                syn['edges'][key] = {'w': round(w, 3), 'acts': 0, 'last_act': ''}
+                syn['edges'][key] = {'w': round(w, 3), 'acts': 0, 'last_act': '', 'src': 'knowledge'}
 
 def step(syn, nodes, seeds):
     act = {n: 0.0 for n in nodes}
@@ -191,15 +217,34 @@ def plasticity(syn, fired, today):
             if e['acts'] >= 3:
                 e['w'] = min(1.0, e['w'] + 0.1)  # LTP
     # 用进废退：全图衰减，弱边剪除；LTD：今日只被路过一次的兴奋边弱化
+    # 2026-11-28 修：衰减按「天」算，不按「跑一次」算。
+    #   旧写法每跑一次脚本全图 ×0.97，一天跑 N 次就衰减 N 次；实测 638 条 last_act='' 的边
+    #   （多数来自候选/随机学习）被反复乘，任何不靠 init_edges 兜底的边都必然塌到阈值下。
+    #   用进废退是时间的函数，不是调用次数的函数。
+    _do_global = syn.get('last_decay', '') != today
+    # 2026-11-28 用户定：「知识层尽量不衰减，衰减≈降智」。
+    #   进来说明：知识边（真突触/候选共现）的强弱应当只由「证据次数 count」决定，
+    #   不由「多少天没人提」决定。时间衰减只留给随机游走学出来的行为边。
+    #   代价与护栏：知识边不再自然消失 → 权重必须随时能对回证据（floor=0.3+0.03*count），
+    #   所以凡是 src='knowledge' 的边，w 一律不低于 floor，且永不被删除。
+    _kept = 0
     for key in list(syn['edges'].keys()):
         e = syn['edges'][key]
+        if e.get('src') == 'knowledge' and not e.get('inh'):
+            e['w'] = round(max(e.get('w', 0), e.get('floor', 0)), 3)
+            _kept += 1
+            continue
         if e['last_act'] == today:
             if e['acts'] == 1 and e['w'] > 0 and not e.get('inh'):
                 e['w'] = round(e['w'] - 0.05, 3)
-        else:
+        elif _do_global:
             e['w'] = round(e['w'] * DECAY, 3)
+            if e.get('floor') and not e.get('inh'):
+                e['w'] = max(e['w'], e['floor'])      # 证据底线压不穿
             if e['last_act'] and (datetime.date.today() - datetime.date.fromisoformat(e['last_act'])).days >= 30 and abs(e['w']) < 0.05:
                 del syn['edges'][key]
+    if _do_global:
+        syn['last_decay'] = today
     return syn
 
 def main():

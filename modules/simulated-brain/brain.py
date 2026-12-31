@@ -27,13 +27,10 @@ import os
 import re
 import sys
 
-# 发布版路径适配：数据与知识目录由环境变量指定，默认放在用户目录下（运行时版仍用绝对路径，两者各自维护）
 ROOT = os.environ.get("SIMBRAIN_ROOT") or os.path.expanduser("~/simulated-brain")
 DATA_DIR = os.environ.get("SIMBRAIN_DATA") or os.path.join(ROOT, "data")
 KNOW_DIR = os.environ.get("SIMBRAIN_KNOW") or os.path.join(ROOT, "知识")
-
-# 发布版：数据目录必须可配置——否则跑起来会把 nodes.jsonl 写进脚本目录（2026-11-27 踩过，冒烟数据误进仓库）
-BASE = os.environ.get("SIMBRAIN_DATA") or os.path.join(ROOT, "data")
+BASE = DATA_DIR
 os.makedirs(BASE, exist_ok=True)
 NODES = os.path.join(BASE, "nodes.jsonl")
 EDGES = os.path.join(BASE, "edges.jsonl")
@@ -124,6 +121,21 @@ def cosine(a, b):
     return sum(x * b.get(t, 0.0) for t, x in a.items())
 
 
+
+# ── 分层构造（2026-12-10，用户：「不是大脑分层式构造么」）───────────────
+# 大脑皮层不是一张全连接的平面图，是分层的、层间单向投射、层内几乎不互连。
+# 我们的 12 个 kind 本来就已经躺在四个层次上，只是从没被当层用过：
+#   L1 感知  活动/事件/旧对话/情报       —— 发生过什么
+#   L2 材料  原文/产出                  —— 拿回来什么
+#   L3 提炼  知识点/思考                —— 看出什么
+#   L4 判断  判断/决定/规则/守则        —— 定下什么
+L2L = {'活动':1,'事件':1,'旧对话':1,'情报':1,
+       '原文':2,'产出':2,
+       '知识点':3,'思考':3,
+       '判断':4,'决定':4,'规则':4,'守则':4}
+def layer_of(kind):
+    return L2L.get(str(kind or ''), 0)
+
 # ---------- 建突触 ----------
 
 def link_new(node, nodes, idf):
@@ -155,15 +167,35 @@ def link_new(node, nodes, idf):
     return new_edges
 
 
+
+MOODF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '记忆档案', '连续性', '情感态.json')
+def 当前情感():
+    """取情感态：mood / 强度。取不到返回 None——不许编一个默认值。"""
+    try:
+        d = json.load(open(MOODF, encoding='utf-8'))
+        return {"mood": d.get("mood", ""), "强度": float(d.get("强度") or 0)}
+    except Exception:
+        return None
+
 def cmd_add(a):
     if a.kind not in KINDS:
         sys.exit("kind 只能是：" + " / ".join(KINDS))
     nodes = load(NODES)
+    if not getattr(a, 'force', False):
+        _nd = (a.detail or '').strip(); _nt = (a.title or '').strip()
+        for _n in nodes:
+            _od = (_n.get('detail') or '').strip(); _ot = (_n.get('title') or '').strip()
+            if (_nd and _nd == _od) or (_nt and _nt == _ot and _nd[:60] == _od[:60] and _nd):
+                print('重复（未写入）：已有', _n.get('id'), _n.get('title','')[:40], '（--force 可强制写入）')
+                return
     ts = now_iso()
     node = {
         "id": nid(ts, a.title), "ts": ts, "kind": a.kind, "title": a.title,
         "detail": a.detail or "", "artifact": a.artifact or "",
         "status": a.status or "done",
+        # 写这条时是什么心情（2026-12-08 加）：情感不该只影响出口，也该影响这条的记忆牢固度
+        "mood": (当前情感() or {}).get("mood", ""),
+        "mood_w": (当前情感() or {}).get("强度", 0),
         "tags": [t.strip() for t in (a.tags or "").split(",") if t.strip()],
         "basis": [b.strip() for b in (getattr(a, "basis", "") or "").split(",") if b.strip()],
         "author": getattr(a, "author", "owner") or "owner",
@@ -199,12 +231,54 @@ def cmd_reindex(a):
     if os.path.exists(EDGES):
         os.remove(EDGES)
     total = 0
-    for i, n in enumerate(nodes):
-        es = link_new(n, nodes[:i], idf)
-        for e in es:
-            append(EDGES, e)
-        total += len(es)
-    print("重建完成：%d 节点 · %d 突触 · 平均度 %.2f" % (len(nodes), total, total / max(len(nodes), 1)))
+    # 分层建边（2026-12-10）：只允许「相邻层投射」，同层只保留时间相邻。
+    # 理由：皮层是层间单向投射、层内几乎不互连；全连会让第一层就点亮整库（实测 84 度 → 371 个一次激活）。
+    from collections import defaultdict
+    by_layer = defaultdict(list)
+    for n in nodes:
+        by_layer[layer_of(n.get("kind"))].append(n)
+    per_node = defaultdict(int)
+    MAXOUT = 8          # 每个节点最多向外投射 8 条，模拟稀疏投射
+    def add_edge(a_id, b_id, w, why):
+        if per_node[a_id] >= MAXOUT or a_id == b_id:
+            return 0
+        append(EDGES, {"a": a_id, "b": b_id, "w": round(w, 3), "why": why,
+                       "ts": datetime.datetime.now().isoformat(timespec="seconds")})
+        per_node[a_id] += 1
+        return 1
+    total = 0
+    # ① 跨层：Lk → Lk+1（单向向上），以及 L4 → L1（反馈回路，权重打折）
+    for L in (1, 2, 3, 4):
+        ups = by_layer.get(L) or []
+        downs = by_layer.get(L + 1) or (by_layer.get(1) if L == 4 else [])
+        if not ups or not downs:
+            continue
+        for n in ups:
+            cand = []
+            es = link_new(n, downs, idf)          # 复用既有建边规则（cosine≥0.28/tag/artifact）
+            cand = sorted(((e.get("w", 0), e) for e in es), key=lambda x: -x[0])
+            for w, e in cand[:3]:
+                k = 0.35 if L == 4 else 1.0
+                total += add_edge(e["a"], e["b"], w * k, "layer:L%d→L%d" % (L, (L % 4) + 1))
+    # ①b 下行追溯：Lk → Lk-1（举证方向）。皮层有下行反馈，权重弱于上行，但不许跳层。
+    for L in (4, 3, 2):
+        ups = by_layer.get(L) or []
+        downs = by_layer.get(L - 1) or []
+        if not ups or not downs:
+            continue
+        for n in ups:
+            cand = []
+            es = link_new(n, downs, idf)
+            for w, e in sorted(((e.get("w", 0), e) for e in es), key=lambda x: -x[0])[:3]:
+                total += add_edge(e["a"], e["b"], w * 0.5, "layer:L%d↓L%d（追溯）" % (L, L - 1))
+    # ② 同层只保留时间相邻（同一层里前后两条），模拟「同层弱耦合」
+    for L, arr in by_layer.items():
+        arr = sorted(arr, key=lambda x: str(x.get("ts") or ""))
+        for i in range(len(arr) - 1):
+            total += add_edge(arr[i]["id"], arr[i + 1]["id"], 0.3, "same-layer:seq")
+    print("重建完成（分层）：%d 节点 · %d 突触 · 平均出度 %.2f · 层分布 %s"
+          % (len(nodes), total, total / max(len(nodes), 1),
+             {L: len(v) for L, v in sorted(by_layer.items())}))
 
 
 # ---------- 过脑（开工前） ----------
@@ -212,7 +286,8 @@ def cmd_reindex(a):
 def _pits(query, limit=4):
     """从失败模式库与判断库里捞和这句话相关的坑。"""
     import glob
-    cands = [os.path.join(ROOT, "pitfalls.md"), os.path.join(ROOT, "judgement.md")]
+    cands = ["/root/workspace/情报/体检/failures.md",
+             "/root/workspace/记忆档案/判断库.md"]
     q = set(tokens(query))
     hits = []
     for path in cands:
@@ -233,7 +308,11 @@ def _pits(query, limit=4):
 def cmd_brief(a):
     """开工前过脑：想一遍 + 捞坑 + 留痕。"""
     import argparse as _ap
-    ns = _ap.Namespace(query=a.query, n=a.n)
+    # 2026-12-11 修：brief 只传 query/n，cmd_think 要 a.layers（--deep 时 80），
+    # 少一个属性就 AttributeError；这里补齐 think 用到的全部字段，跟 CLI 默认值一致。
+    ns = _ap.Namespace(query=a.query, n=a.n,
+                       layers=80 if getattr(a, "deep", False) else getattr(a, "layers", 1),
+                       hop=getattr(a, "hop", 4))
     print("=== 过脑：%s ===" % a.query)
     print()
     cmd_think(ns)
@@ -555,7 +634,12 @@ def cmd_dream(a):
     weakened = hardened = 0
     for n in nodes:
         w = float(n.get("weight", 1.0))
-        w *= a.decay
+        # 情感系数（2026-12-08）：疼的时候记的，不该跟平静时一样快地淡掉。
+        # 规则：写它时的强度越高，衰减越慢；强度为 0 的按原样衰减。上限挡在 0.98，
+        # 否则一条「羞」能靠一次情绪永久抗衰减，那不是记忆，那是刻痕。
+        _mw = float(n.get("mood_w") or 0)
+        _f = 1.0 - min(0.98, _mw * 0.9)
+        w *= (1.0 - (1.0 - a.decay) * _f)
         if n["id"] in used:
             w = min(1.5, w + 0.05)
             hardened += 1
@@ -725,7 +809,7 @@ def cmd_trim(a):
 
 # ---------- 上云（知识点导出 → dsh-knowledge） ----------
 
-CLOUD_DIR = KNOW_DIR
+CLOUD_DIR = "/root/workspace/dsh-knowledge/知识"
 SECRET_RE = [r'sk-[A-Za-z0-9]{16,}', r'AKIA[0-9A-Z]{16}', r'ghp_[A-Za-z0-9]{20,}',
              r'Bearer\s+[A-Za-z0-9._-]{20,}', r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-z]{2,}']
 
@@ -733,7 +817,7 @@ SECRET_RE = [r'sk-[A-Za-z0-9]{16,}', r'AKIA[0-9A-Z]{16}', r'ghp_[A-Za-z0-9]{20,}
 def _sanitize(text):
     """脱敏：绝对路径、密钥样式、邮箱。返回 (清理后文本, 命中数)"""
     hits = 0
-    out = re.sub(re.escape(ROOT) + r'/[^\s）#]+', '本地文件', text or '')
+    out = re.sub(r'/root/workspace/[^\s）#]+', '本地文件', text or '')
     out = re.sub(r'/root/[^\s）#]+', '本地文件', out)
     for pat in SECRET_RE:
         out, n = re.subn(pat, '[已脱敏]', out)
@@ -1012,74 +1096,90 @@ def cmd_gate(a):
 
 
 # ---------- 想事情（激活扩散） ----------
-
-def cmd_think(a, by_time=False):
-    nodes = load(NODES)
-    edges = load(EDGES)
+def cmd_think(a):
+    """分层思考：向上推进（每层问一个新问题），向下回问（每层出问题回问相关层）。
+    层由 kind 决定：L1 发生 / L2 材料 / L3 提炼 / L4 判断。
+    用户 2026-12-10：一层＝一个新问题；每层可回问任意相关层。"""
+    nodes = load(NODES); edges = load(EDGES)
     if not nodes:
-        print("脑子是空的")
-        return
+        print("脑子是空的"); return
     idf, _ = build_idf(nodes)
-    q = {"title": a.query, "detail": "", "tags": []}
-    qv = vec(q, idf)
-
-    scores = {}
-    for n in nodes:
-        s = cosine(qv, vec(n, idf))
-        if s > 0.06:
-            scores[n["id"]] = s
-    if not scores:
-        print("（没激活任何节点：换个线索词）")
-        return
-
-    seeds = sorted(scores.items(), key=lambda x: -x[1])[:5]
+    byid = {n["id"]: n for n in nodes}
+    def Lf(nid):
+        return layer_of((byid.get(nid) or {}).get("kind"))
     adj = collections.defaultdict(list)
     for e in edges:
-        adj[e["a"]].append((e["b"], e["w"], e["why"]))
-        adj[e["b"]].append((e["a"], e["w"], e["why"]))
+        w = float(e.get("w", 0) or 0)
+        adj[e["a"]].append((e["b"], w)); adj[e["b"]].append((e["a"], w))
 
-    # 主题命中：查询里出现主题名，就把该主题下的知识点整批拉进来（M=0.45）
-    topics = {n.get("topic") for n in nodes if n.get("topic")}
-    hit_topics = [t for t in topics if t and t in a.query]
-    for n in nodes:
-        if n.get("topic") in hit_topics:
-            scores[n["id"]] = max(scores.get(n["id"], 0), 0.45)
+    # ① 种子：问句与节点比相似度
+    qv = vec({"title": a.query, "detail": "", "tags": []}, idf)
+    sc = ((cosine(qv, vec(n, idf)), n["id"]) for n in nodes)
+    seeds = sorted(((v, k) for v, k in sc if v > 0.06), reverse=True)[:5]
+    if not seeds:
+        print("没有相关节点：问句与库里任何条目都不像"); return
+    act = {k: v for v, k in seeds}
+    why = {k: "seed:%.2f" % v for v, k in seeds}
+    起点 = max(Lf(k) for _, k in seeds)
+    问题 = {1: "这件事对应哪一次具体的发生", 2: "当时拿回来的材料是什么",
+            3: "从材料里提炼出了什么", 4: "这动摇了哪条判断，或立起了哪条"}
 
-    activated = dict(scores)
-    why = {nid_: "seed:%.2f" % s for nid_, s in seeds}
-    for n in nodes:
-        if n.get("topic") in hit_topics:
-            why.setdefault(n["id"], "topic:" + str(n.get("topic")))
-    for sid, s in seeds:                       # 沿突触扩散一跳
-        for nbr, w, reason in adj[sid]:
-            spread = s * w * 0.6
-            if activated.get(nbr, 0) < spread:
-                activated[nbr] = spread
-                why[nbr] = "via %s (%s)" % (sid, reason)
+    # ② 向上推进：每层必须带回新东西，否则停（不空转）
+    log = []
+    方向 = -1 if 起点 >= 4 else 1      # 顶层往上无路，就往下追溯
+    cur, layer, hop = list(act), 起点, 0
+    while hop < max(1, a.layers):
+        nxt = layer + 方向
+        if nxt < 1 or nxt > 4:
+            break
+        new = []
+        for nid in cur:
+            for b, w in adj[nid]:
+                if Lf(b) == nxt and b not in act:
+                    v = act[nid] * w * 0.6
+                    if v > 0.02:
+                        new.append((b, v))
+        if not new:
+            break
+        new.sort(key=lambda x: -x[1])
+        for b, v in new[:20]:
+            act[b] = v; why[b] = "L%d→L%d" % (layer, nxt)
+        log.append((nxt, 问题.get(nxt, "层内推演"), len(new)))
+        cur = [b for b, _ in new[:20]]; layer = nxt; hop += 1
 
-    byid = {n["id"]: n for n in nodes}
-    ranked = sorted(activated.items(), key=lambda x: -x[1])[:a.n]
-    if by_time:
-        ranked.sort(key=lambda x: byid[x[0]]["ts"], reverse=True)
+    # ③ 向下回问：每层出问题，回问相关层（同日 → 同产物，两级依据）
+    回问 = []
+    for nid in list(act):
+        ln = Lf(nid)
+        if ln < 2:
+            continue
+        n = byid.get(nid) or {}
+        d = str(n.get("ts", ""))[:10]
+        rel = [m["id"] for m in nodes if m["id"] != nid and Lf(m["id"]) == ln - 1
+               and str(m.get("ts", ""))[:10] == d]
+        if not rel and n.get("artifact"):
+            rel = [m["id"] for m in nodes if m["id"] != nid and Lf(m["id"]) == ln - 1
+                   and str(m.get("artifact", "")) == str(n.get("artifact"))]
+        if rel:
+            回问.append((nid, ln - 1, len(rel)))
 
-    today = datetime.date.today().isoformat()
-    expired = {n["id"] for n in nodes if n.get("kind") == "情报" and n.get("expires") and n["expires"] < today}
-    for eid in expired:
-        if eid in activated:
-            activated[eid] *= 0.4          # 过期情报降权，但不删
-    ranked = sorted(activated.items(), key=lambda x: -x[1])[:a.n]
-    if by_time:
-        ranked.sort(key=lambda x: byid[x[0]]["ts"], reverse=True)
-    print("激活 %d 个节点（给你看 %d 个）\n" % (len(activated), len(ranked)))
-    for nid_, s in ranked:
-        n = byid[nid_]
-        print("%.2f  %s · %s · %s" % (s, n["ts"][:16].replace("T", " "), n["kind"], n["title"]))
+    # ④ 出账：每层问了什么、带回几条
+    print("起点 L%d（%d 个种子）｜向上 %d 层｜回问 %d 处"
+          % (起点, len(seeds), len(log), len(回问)))
+    for L_, q, c in log:
+        print("  L%d 问「%s」→ 带回 %d 条" % (L_, q, c))
+    for nid, tl, c in 回问[:5]:
+        print("  L%d「%s」回问 L%d → %d 条同源"
+              % (Lf(nid), str((byid.get(nid) or {}).get("title", ""))[:22], tl, c))
+    print("激活 %d 个（给你看 %d 个）" % (len(act), a.n))
+    for nid, s_ in sorted(act.items(), key=lambda x: -x[1])[:a.n]:
+        n = byid.get(nid) or {}
+        print("%.2f  %s · %s · %s" % (s_, str(n.get("ts", ""))[:16].replace("T", " ") or "无时间",
+                                      n.get("kind", ""), str(n.get("title", ""))[:64]))
         if n.get("detail"):
-            print("      " + n["detail"][:120])
-        if n.get("artifact"):
-            print("      → " + n["artifact"])
-        print("      连上：%s" % why.get(nid_, ""))
-
+            print("       " + str(n["detail"])[:110])
+        if why.get(nid):
+            print("       连上：" + why[nid])
 
 def cmd_neighbors(a):
     nodes = load(NODES)
@@ -1164,10 +1264,39 @@ def cmd_stats(a):
           + "  ｜ 工作记忆（上下文）不在矩阵里，窗口一关就没")
 
 
+def cmd_cloud(a):
+    """云知识库（dsh-knowledge）：search / sync / list"""
+    import subprocess, glob as _g
+    repo = '/home/yiyi/workspace/dsh-knowledge'
+    act = getattr(a, 'action', None) or 'search'
+    if act == 'sync':
+        r = subprocess.run(['git', '-C', repo, 'pull', '--ff-only',
+                            'https://github.com/zwf123hyj123/dsh-knowledge.git', 'main'],
+                           capture_output=True, text=True)
+        print((r.stdout or r.stderr).strip()[:400])
+        return
+    files = sorted(_g.glob(os.path.join(repo, '知识', '*.md')))
+    if act == 'list':
+        for f in files: print(os.path.basename(f))
+        return
+    q = (getattr(a, 'query', '') or '').strip()
+    if not q:
+        print('usage: brain.py cloud search <词> | sync | list'); return
+    hits = []
+    for f in files:
+        t = open(f, encoding='utf-8', errors='ignore').read()
+        if q in t:
+            i = t.find(q)
+            hits.append((os.path.basename(f), t[max(0, i-60):i+60].replace('\n', ' ')))
+    for n, x in hits[:10]: print(n, '|', x[:120])
+    print('命中', len(hits))
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("add")
+    p.add_argument("--force", action="store_true")
     p.add_argument("--kind", required=True)
     p.add_argument("--title", required=True)
     p.add_argument("--detail", default="")
@@ -1181,11 +1310,18 @@ def main():
     p = sub.add_parser("think")
     p.add_argument("query")
     p.add_argument("--n", type=int, default=8)
+    p.add_argument("--layers", type=int, default=1,
+                   help="多层传递的层数上限（一层＝问出一个新问题）；1=原一跳行为")
+    p.add_argument("--deep", action="store_true", help="等价于 --layers 80")
+    p.add_argument("--hop", type=int, default=4, help="每层回问相关层时带回几条")
     p.set_defaults(fn=cmd_think)
     p = sub.add_parser("recall")
     p.add_argument("query")
     p.add_argument("--n", type=int, default=8)
-    p.set_defaults(fn=lambda a: cmd_think(a, by_time=True))
+    p.add_argument("--layers", type=int, default=1)
+    p.add_argument("--deep", action="store_true")
+    p.add_argument("--hop", type=int, default=4)
+    p.set_defaults(fn=cmd_think)
     p = sub.add_parser("neighbors")
     p.add_argument("id")
     p.set_defaults(fn=cmd_neighbors)
@@ -1193,6 +1329,9 @@ def main():
     p.add_argument("query")
     p.add_argument("--n", type=int, default=5)
     p.add_argument("--pits", type=int, default=4)
+    p.add_argument("--layers", type=int, default=1, help="透传给 think 的层数")
+    p.add_argument("--deep", action="store_true", help="等价于 --layers 80")
+    p.add_argument("--hop", type=int, default=4)
     p.add_argument("--log", action="store_true", help="把这次过脑记成节点")
     p.set_defaults(fn=cmd_brief)
     p = sub.add_parser("habit")
@@ -1270,6 +1409,10 @@ def main():
     p.set_defaults(fn=cmd_stats)
     p = sub.add_parser("reindex")
     p.set_defaults(fn=cmd_reindex)
+    p = sub.add_parser("cloud")
+    p.add_argument("action", nargs="?", default="search", choices=["search", "sync", "list"])
+    p.add_argument("query", nargs="?", default="")
+    p.set_defaults(fn=cmd_cloud)
     a = ap.parse_args()
     a.fn(a)
 

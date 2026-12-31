@@ -11,22 +11,15 @@
 """
 import os, json, time, shutil, importlib.util
 
-# 发布版路径适配（2026-11-27）：内用版用绝对路径，这里统一走环境变量；SIMBRAIN_ROOT 由使用方指定，未设时落在用户目录。
-import os as _os
-SIMROOT = _os.environ.get("SIMBRAIN_ROOT") or _os.path.expanduser("~/simulated-brain")
-DATA = _os.environ.get("SIMBRAIN_DATA") or _os.path.join(SIMROOT, "data")
-KNOW = _os.environ.get("SIMBRAIN_KNOW") or _os.path.join(SIMROOT, "知识")
-
-
-SYN = os.path.join(DATA,'突触/synapses.jsonl')
-SPARK = os.path.join(DATA,'突触/火花-%s.jsonl' % time.strftime('%Y-%m-%d'))
-ERR = os.path.join(DATA,'突触/勘误-%s.md' % time.strftime('%Y-%m-%d'))
+SYN = '/root/workspace/记忆档案/突触/synapses.jsonl'
+SPARK = '/root/workspace/记忆档案/突触/火花-%s.jsonl' % time.strftime('%Y-%m-%d')
+ERR = '/root/workspace/记忆档案/突触/勘误-%s.md' % time.strftime('%Y-%m-%d')
 
 # 日志类文件：流水账不是知识，从里面挖出的"共现"是任务名偶然相邻，不是语义关联
 NOISE_SOURCES = ('采集与学习索引', '采集约定', '官方源日志', '巡查日志', '自治日志', 'EigenFlux-动态', 'QQ-对话记录', '感知-2026', '网络可达性', '判据体检报告')
 
 def _load_tc():
-    spec = importlib.util.spec_from_file_location('tc_engine', os.path.join(DATA,'思维碰撞.py'))
+    spec = importlib.util.spec_from_file_location('tc_engine', '/root/workspace/记忆档案/思维碰撞.py')
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m

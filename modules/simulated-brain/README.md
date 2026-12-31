@@ -57,20 +57,26 @@ python3 brain.py list --today --n 5
 
 发布前冒烟记录（2026-11-27）：在 `/tmp` 隔离目录里 `--help`、`add`、`list --today` 三步都通，节点正常落盘。
 
-## 目录（2026-11-27 补三层：引擎 / 突触 / 记忆）
+## 目录（2026-12-31 同步，跟当前矩阵同结构）
 
 ```
 simulated-brain/
-├── README.md            本文件（含代号说明）
-├── 规则.md              唯一规则源 R-01~R-21
-├── 矩阵.py              CLI：brief/pace/ops/gate/clash/spar/forge/add
+├── README.md            本文件
+├── 规则.md              唯一规则源 R-01 ~ R-28
+├── 矩阵.py              CLI
 ├── brain.py             脑子引擎：节点+突触+激活扩散（路径可移植）
 ├── test_smoke.py        冒烟测试
 ├── 变更记录.md          版本历史
-├── engine/              引擎层：思维碰撞 / 神经突触 / 突触清洗 / 建索引 / 查
-├── synapse/             突触层：只放结构说明（数据不发布）
-└── memory/              记忆层（情感并入）：基酒配方 + 摇酒
+├── ops.md               操作判据
+├── 方法层 / 脑干与意识 / 身体与护栏 / 知识流程 / 大脑总纲
+├── 引擎/                native_brain / own_voice / 思维碰撞 / 神经突触 / 突触清洗 / 建索引 / 查 / 记忆读
+├── 工具/                压缩账本
+├── 记忆层/调酒器/        基酒.json + 摇酒.py（方法，不带情绪记录）
+├── 突触/                结构说明（数据不发布）
+├── model/               mm2(mm.py) / store / 通道 / dsh_provider / eval
+├── ime/                 pinyin_ime_final.py
+├── method/              7 条方法
+└── deploy/              Linux 部署 / 搬迁清单（示例 IP 已替换）
 ```
 
-三层的同步原则：**方法同步、数据不同步**。`data/` 下的节点、边、火花、情绪记录都不进仓库。
-
+同步原则：**方法同步、数据不同步**。nodes/edges/台账/习惯/倾向/突触数据/模型权重/错误本 都不进仓库。

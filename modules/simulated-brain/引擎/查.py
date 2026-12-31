@@ -3,15 +3,8 @@
 # 查.py — 关键词检索（二元组打分），不依赖本地模型。
 import os, sys, json, re, math
 
-# 发布版路径适配（2026-11-27）：内用版用绝对路径，这里统一走环境变量；SIMBRAIN_ROOT 由使用方指定，未设时落在用户目录。
-import os as _os
-SIMROOT = _os.environ.get("SIMBRAIN_ROOT") or _os.path.expanduser("~/simulated-brain")
-DATA = _os.environ.get("SIMBRAIN_DATA") or _os.path.join(SIMROOT, "data")
-KNOW = _os.environ.get("SIMBRAIN_KNOW") or _os.path.join(SIMROOT, "知识")
-
-
-BRAIN = _os.environ.get('BRAIN_ROOT', DATA)
-IDX = os.path.join(KNOW, '.index.json')
+BRAIN = os.environ.get('BRAIN_ROOT', '/root/workspace/记忆档案')
+IDX = os.path.join(BRAIN, '知识', '.index.json')
 
 def grams(text):
     t = re.sub(r'[^\u4e00-\u9fa5A-Za-z0-9]+', ' ', text)

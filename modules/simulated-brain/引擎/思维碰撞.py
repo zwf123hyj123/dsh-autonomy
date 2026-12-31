@@ -3,14 +3,7 @@
 # 思维碰撞.py — 模拟大脑的关联引擎：扫描记忆层+知识层，生成候选突触；反幻门过滤。
 import os, re, json, sys, time, glob
 
-# 发布版路径适配（2026-11-27）：内用版用绝对路径，这里统一走环境变量；SIMBRAIN_ROOT 由使用方指定，未设时落在用户目录。
-import os as _os
-SIMROOT = _os.environ.get("SIMBRAIN_ROOT") or _os.path.expanduser("~/simulated-brain")
-DATA = _os.environ.get("SIMBRAIN_DATA") or _os.path.join(SIMROOT, "data")
-KNOW = _os.environ.get("SIMBRAIN_KNOW") or _os.path.join(SIMROOT, "知识")
-
-
-ARCHIVE = DATA
+ARCHIVE = os.environ.get('MATRIX_ARCHIVE') or ('/root/workspace/记忆档案' if os.path.isdir('/root/workspace/记忆档案') else '/home/yiyi/workspace/记忆档案')
 REG = os.path.join(ARCHIVE, '发布清单.md')
 KNOW = os.path.join(ARCHIVE, '知识')
 SYN = os.path.join(ARCHIVE, '突触', 'synapses.jsonl')
@@ -68,8 +61,13 @@ def check_shrink():
         pass
 
 def load_whitelist():
-    """白名单：发布清单项目名 + 项目目录名 + 数据目录已知项目。"""
-    names = set()
+    """白名单：发布清单项目名 + 项目目录名 + 记忆档案已知项目 + 机制名。
+
+    2026-11-27 补「机制名」：突触层原来只让白名单项目当边的一端（星形结构），
+    论文/书里的概念（睡眠时计算、A-MEM）永远连不上。把核心机制（自我唤醒、思维碰撞、
+    调酒器）加进白名单后，概念才有落点——这是「概念网络」而不是「以项目为轴」的第一步。
+    """
+    names = {'自我唤醒', '思维碰撞', '调酒器'}
     try:
         txt = open(REG, encoding='utf-8').read()
         for m in re.finditer(r'\|\s*([\u4e00-\u9fa5A-Za-z0-9-]{2,20})\s*\|', txt):
@@ -91,7 +89,8 @@ def scan_files():
     # 会话卡/接续卡/清单/自动归档类文件含系统提示词与流水账，不参与共现
     META = ('采集与学习索引', '采集约定', '分区', '官方源日志', '巡查日志', '自治日志',
             '_一链导入', '连续性卡', '勘误', '任务清单',
-            'EigenFlux-动态', 'QQ-对话记录', '感知-2026', '网络可达性', '判据体检报告')  # 2026-11-25 修：我的总结 重新纳入碰撞；日志/会话卡文件不是知识（判断 86）
+            'EigenFlux-动态', 'QQ-对话记录', '感知-2026', '网络可达性', '判据体检报告',
+            '概念词表')  # 2026-11-27 修：概念词表是配置不是知识——它含所有概念，参与共现会和每个概念连边（当天实测连出「调酒器↔思维碰撞」这种垃圾）  # 2026-11-25 修：我的总结 重新纳入碰撞；日志/会话卡文件不是知识（判断 86）
     files = []
     # 会话卡不再参与共现（含系统提示词噪音）；只扫知识层与项目文档
     # 2026-11-25 修：补 项目/*.md（项目根目录一级文件：判断库副本/人工意识/通读报告）与 项目/*/*.md（README/CHANGELOG/计划）
@@ -138,6 +137,15 @@ def build_entities():
             # 2026-11-25 补：带连字符的专名（MNN-Pocket）、全大写缩写（SAGE）
             ents |= set(re.findall(r'\b[A-Z][a-zA-Z]{1,}(?:[-_][a-zA-Z0-9]+)+\b', txt))
             ents |= set(re.findall(r'\b[A-Z]{2,6}\b', txt))
+    except Exception:
+        pass
+    # 2026-11-27 加：读人工维护的概念词表（论文/书里的新概念，正则抓不到：实测 sleep-time/A-MEM/memory evolution 全漏）
+    try:
+        _cf = os.path.join(KNOW, '概念词表.md')
+        for _line in open(_cf, encoding='utf-8'):
+            _t = _line.strip().lstrip('-').strip()
+            if _t and not _t.startswith('#') and not _t.startswith('>') and len(_t) >= 2:
+                ents.add(_t)
     except Exception:
         pass
     STOP = {'The', 'And', 'This', 'That', 'With', 'For', 'From', 'Action', 'Actions', 'Article',
@@ -240,7 +248,7 @@ def main():
         pass
 
     # ── 火花阶段：通点广播 + 随机突触随机连接（悟）────────────
-    # 三档模式（维护者 2026-11-25）：激烈=轻度疯狂 / 恍惚=中度 / 疯狂=重度
+    # 三档模式（用户 2026-11-25）：激烈=轻度疯狂 / 恍惚=中度 / 疯狂=重度
     _mode = pick_mode(sys.argv)
     if '--no-spark' not in sys.argv:
         _pool = list(entities) if _mode else None
@@ -317,7 +325,7 @@ HESITANT = ('奇怪', '不相关', '可能有关', '可能是', '也许')  # 犹
 META_WORDS = ('原则', '严格', '描述', '20个字', '20 字', '自由联想', '不妥', '不符', '不如下')  # 恍惚起放过
 NARRATIVE_WORDS = ('神秘', '操控', '阴谋', '秘密', '暗中', '隐藏已久', '背后也许', '幕后')  # 反幻门：任何档都不放
 
-# ── 三档碰撞模式（维护者 2026-11-25 分档）─────────────────────────
+# ── 三档碰撞模式（用户 2026-11-25 分档）─────────────────────────
 # 激烈：轻度疯狂——只为那一闪而逝的火花（多配对、高温、放过犹豫词，反幻门照拦）
 # 恍惚：中度疯狂——只为那条通往答案的路（二跳链：一句关联接到第三个节点，看它通向哪）
 # 疯狂：重度疯狂——为了一个答案（先大量发散，最后收敛：挑出最像同一个答案的两条）
@@ -368,7 +376,7 @@ def run_spark(cands, top_pairs, mode=None, nodes_override=None):
         common = {}
         cp = os.path.join(os.path.dirname(SYN), '..', '..', '连续性', '断点', 'common.json')
         for p in (os.path.expanduser('~/.dsh/brain/连续性/断点/common.json'),
-                  os.path.join(DATA,'连续性/断点/common.json'), cp):
+                  os.path.join(ARCHIVE, '连续性', '断点', 'common.json'), cp):
             if os.path.exists(p):
                 try:
                     common = json.load(open(p, encoding='utf-8'))

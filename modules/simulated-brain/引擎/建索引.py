@@ -5,15 +5,8 @@
 #       python3 查.py "关键词"      检索（见 查.py）
 import os, re, json, glob
 
-# 发布版路径适配（2026-11-27）：内用版用绝对路径，这里统一走环境变量；SIMBRAIN_ROOT 由使用方指定，未设时落在用户目录。
-import os as _os
-SIMROOT = _os.environ.get("SIMBRAIN_ROOT") or _os.path.expanduser("~/simulated-brain")
-DATA = _os.environ.get("SIMBRAIN_DATA") or _os.path.join(SIMROOT, "data")
-KNOW = _os.environ.get("SIMBRAIN_KNOW") or _os.path.join(SIMROOT, "知识")
-
-
-BRAIN = _os.environ.get('BRAIN_ROOT', DATA)
-ROOTS = [KNOW, os.path.join(DATA, '项目'), os.path.join(DATA, '连续性'), os.path.join(DATA, '钱'), DATA]
+BRAIN = os.environ.get('BRAIN_ROOT', '/root/workspace/记忆档案')
+ROOTS = [os.path.join(BRAIN, '知识'), os.path.join(BRAIN, '项目'), os.path.join(BRAIN, '连续性'), os.path.join(BRAIN, '钱'), BRAIN]
 FILES = []
 for r in ROOTS:
     FILES += glob.glob(os.path.join(r, '*.md'))
@@ -23,8 +16,7 @@ META = ('采集与学习索引', '采集约定', 'QQ-对话记录', '判据体�
         '官方源日志-', '感知-', 'EigenFlux-动态')
 FILES = [f for f in FILES if '抢救' not in f and '备份' not in f
          and not any(k in os.path.basename(f) for k in META)]
-OUT = os.path.join(KNOW, '.index.json')
-os.makedirs(KNOW, exist_ok=True)
+OUT = os.path.join(BRAIN, '知识', '.index.json')
 
 
 def grams(text):
