@@ -5,7 +5,7 @@ import os,sys,json,pickle,random,argparse
 import torch
 sys.path.insert(0,'/home/yiyi/workspace/matrix-cortex/autopilot')
 from train_matrix_gen import TinyGPT
-BASE='/opt/matrix/德缪哥矩阵'
+BASE='/opt/matrix/模拟大脑'
 Q='\ue001'; CTX='\ue004'; A='\ue002'; END='\ue003'
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('q',nargs='?',default=''); ap.add_argument('--temp',type=float,default=0.35); ap.add_argument('--k',type=int,default=5); ap.add_argument('--maxnew',type=int,default=140); ap.add_argument('--seed',type=int,default=1); ap.add_argument('--model',default=os.environ.get('MATRIX_OWN_MODEL','native-gen-v9')); ap.add_argument('--device',default='auto'); a=ap.parse_args()

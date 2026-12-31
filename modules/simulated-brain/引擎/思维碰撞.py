@@ -16,7 +16,7 @@ FRAGMENTS = {'每轮对话', '后自动滚', '原文已归', '压缩失败', '�
              '需求', '子代理', 'dev', 'tmp', 'job', 'item', '未知', '可能', '没有', '什么'}
 
 # 2 字已知实体：这些是确认的实体，不是分词碎片（is_quality 与 entity_like 共用，读写一致）
-KNOWN_2 = {'酒架', '突触', '海马体', '调酒器', '模拟大脑', '德缪哥矩阵', '知识', '记忆'}
+KNOWN_2 = {'酒架', '突触', '海马体', '调酒器', '模拟大脑', '模拟大脑', '知识', '记忆'}
 
 def is_quality(rec):
     """质量门：text >= 2 字符、from/to >= 2 字符、to 不是碎片词"""
@@ -125,7 +125,7 @@ def build_entities():
     ents = {'Ollama', 'EigenFlux', 'DeepSeek', 'GLM', 'ChatAnywhere', 'SiliconFlow',
             'dsh-ctxc', 'dsh-autonomy', 'dsh-knowledge', 'dsh-go', 'local-ctxc',
             'local-load-ease', 'local-ops-tune', 'fusion-assistant', 'DSH', 'Claude', 'GPT',
-            '海马体', '突触', '调酒器', '酒架', '模拟大脑', '德缪哥矩阵'}
+            '海马体', '突触', '调酒器', '酒架', '模拟大脑', '模拟大脑'}
     try:
         for f in glob.glob(KNOW + '/*.md'):
             try:

@@ -19,7 +19,7 @@
 ```bash
 # 1) 代码与状态就位
 sudo mkdir -p /opt/matrix
-sudo rsync -a 德缪哥矩阵/ 记忆档案/ /opt/matrix/
+sudo rsync -a 模拟大脑/ 记忆档案/ /opt/matrix/
 
 # 2) 口令
 sudo mkdir -p /etc/matrix

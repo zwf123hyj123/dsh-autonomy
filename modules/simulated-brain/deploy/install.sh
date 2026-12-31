@@ -10,8 +10,8 @@ id -u "$U" >/dev/null 2>&1 || useradd --system --home "$PREFIX" --shell /usr/sbi
 install -d -o "$U" -g "$U" "$PREFIX" /etc/matrix
 
 # 代码与状态（从本机 rsync 过来，或 git clone 后放这里）
-if [ ! -d "$PREFIX/德缪哥矩阵" ]; then
-  echo "先把 德缪哥矩阵/ 与 记忆档案/ 放到 $PREFIX/ 再跑一次" >&2
+if [ ! -d "$PREFIX/模拟大脑" ]; then
+  echo "先把 模拟大脑/ 与 记忆档案/ 放到 $PREFIX/ 再跑一次" >&2
   exit 2
 fi
 chown -R "$U:$U" "$PREFIX"

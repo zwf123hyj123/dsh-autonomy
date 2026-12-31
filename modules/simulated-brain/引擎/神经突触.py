@@ -297,7 +297,7 @@ def visualize(syn, nodes, fired, today):
         if n in pos:
             pts.append('<circle cx="%.0f" cy="%.0f" r="13" fill="%s" stroke="#111" stroke-width="2"/><text x="%.0f" y="%.0f" font-size="9" text-anchor="middle" fill="#111">%s</text>' % (pos[n][0], pos[n][1], REGION_COLOR.get(region_of(n), '#888'), pos[n][0], pos[n][1] + 3, n[:8]))
     html = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>思维流 %s</title></head><body style="background:#fafafa">'
-            '<h2 style="font-family:sans-serif">德缪哥矩阵 · 思维流 %s</h2>'
+            '<h2 style="font-family:sans-serif">模拟大脑 · 思维流 %s</h2>'
             '<svg width="800" height="600" style="background:white;border:1px solid #ddd">%s%s</svg>'
             '<p style="font-family:sans-serif;font-size:12px;color:#666">圆=概念节点（按脑区着色）；线粗=突触权重；红虚线=抑制；深色圆=今日发放路径。发放序列：%s</p>'
             '</body></html>') % (today, today, ''.join(lines), ''.join(pts), ' → '.join(fired[:24]))

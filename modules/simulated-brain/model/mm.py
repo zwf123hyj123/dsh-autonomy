@@ -5,7 +5,7 @@
 import argparse, hashlib, json, math, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME = os.path.dirname(HERE)                      # 德缪哥矩阵/
+HOME = os.path.dirname(HERE)                      # 模拟大脑/
 NODES = os.path.join(HOME, "nodes.jsonl")
 EDGES = os.path.join(HOME, "edges.jsonl")
 TRACE = os.path.join(HERE, "trace.jsonl")
@@ -219,8 +219,8 @@ def cmd_pack(a):
         ('知识保量',        '连续性/知识保质量.json',        ('raw', 0),   600),
         ('工具链',          '工具/逆向工具链-*.md',          ('head', 15), 700),
         ('自我核心',        '自我核心.md',                   ('head', 30), 1600),
-        ('借鉴清单',        '../德缪哥矩阵/借鉴清单.md',     ('head', 30), 1200),
-        ('长期计划',        '../德缪哥矩阵/长期计划.md',     ('head', 25), 1200),
+        ('借鉴清单',        '../模拟大脑/借鉴清单.md',     ('head', 30), 1200),
+        ('长期计划',        '../模拟大脑/长期计划.md',     ('head', 25), 1200),
         ('思维流',          '思维流-*.md',                   ('head', 20), 1000),
         ('记忆卡',          '记忆卡.md',                     ('head', 25), 1200),
         # ── DSH 侧（2026-12-08 补，全部走绝对根，与 MEM 无关）──
@@ -230,8 +230,8 @@ def cmd_pack(a):
         ('dsh 工具表',      '@ROOT@/workspace/dsh-ctxc/docs/工具表.md',   ('head', 20),       1000),
         ('dsh-ops 实测',    '@ROOT@/workspace/小助手/dsh-ops-实测-2026-12-08.md', ('head', 30), 1800),
         ('dsh 插件对照',    '@ROOT@/workspace/记忆档案/知识/学习-三个DSH插件对照-2026-12-08.md', ('head', 30), 1800),
-        ('dsh 模块器官',    '@ROOT@/workspace/德缪哥矩阵/model/模块.md', ('head', 30), 2000),
-        ('dsh 模型矩阵',    '@ROOT@/workspace/德缪哥矩阵/model/README.md', ('head', 40),       1600),
+        ('dsh 模块器官',    '@ROOT@/workspace/模拟大脑/model/模块.md', ('head', 30), 2000),
+        ('dsh 模型矩阵',    '@ROOT@/workspace/模拟大脑/model/README.md', ('head', 40),       1600),
     ]
     index, body = [], []
     for name, pat, how, lim in SPEC:

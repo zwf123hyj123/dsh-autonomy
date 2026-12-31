@@ -64,7 +64,7 @@
 ## 八、gate（不可逆操作前置）
 
 ```bash
-python3 /root/workspace/德缪哥矩阵/brain.py gate "删除 /root/workspace/asr 下的模型"
+python3 /root/workspace/模拟大脑/brain.py gate "删除 /root/workspace/asr 下的模型"
 ```
 
 输出：该类操作必查项 + 相关旧节点 + 一句"确认了再动手"。gate 不是审批，是我自己的最后一道自检。
@@ -86,13 +86,13 @@ python3 /root/workspace/德缪哥矩阵/brain.py gate "删除 /root/workspace/as
 反过来：不紧急也别一直用 L0 的脑子省事——省下的时间会在返工时还回去。
 
 ```bash
-python3 /root/workspace/德缪哥矩阵/brain.py pace "要做什么"
+python3 /root/workspace/模拟大脑/brain.py pace "要做什么"
 ```
 
 ## 附、多维碰撞（L2 / L3 必用）
 
 ```bash
-python3 /root/workspace/德缪哥矩阵/brain.py clash "要决定的事" --pool 12
+python3 /root/workspace/模拟大脑/brain.py clash "要决定的事" --pool 12
 ```
 
 输出四块：
@@ -106,7 +106,7 @@ python3 /root/workspace/德缪哥矩阵/brain.py clash "要决定的事" --pool 
 ## 附二、思维碰撞（立场互搏）
 
 ```bash
-python3 /root/workspace/德缪哥矩阵/brain.py spar "命题"
+python3 /root/workspace/模拟大脑/brain.py spar "命题"
 ```
 
 和多维碰撞（`clash`）的分工：
@@ -124,7 +124,7 @@ python3 /root/workspace/德缪哥矩阵/brain.py spar "命题"
 ## 附三、并行碰撞（两条线一起跑）
 
 ```bash
-python3 /root/workspace/德缪哥矩阵/brain.py forge "命题" --pool 8
+python3 /root/workspace/模拟大脑/brain.py forge "命题" --pool 8
 ```
 
 **一次出两样**：多维铺开（clash 的材料与空维度）+ 立场拷问（spar 的撞点），外加三份可直接派发的 brief（主张 / 红队 / 第三方）。

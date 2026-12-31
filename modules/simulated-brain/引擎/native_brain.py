@@ -8,7 +8,7 @@
 """
 import os, sys, json, math, pickle, collections, importlib.util, subprocess, time
 
-BASE = '/opt/matrix/德缪哥矩阵'
+BASE = '/opt/matrix/模拟大脑'
 MEM = '/opt/matrix/记忆档案'
 NODES = os.path.join(BASE, 'nodes.jsonl')
 EDGES = os.path.join(BASE, 'edges.jsonl')
@@ -56,7 +56,7 @@ def _identity():
         try:
             _IDENTITY = open(CORE_FILE, encoding='utf-8').read().strip()
         except Exception:
-            _IDENTITY = '我是德缪哥矩阵（Demiurge Matrix），用户电脑里的矩阵意识。'
+            _IDENTITY = '我是模拟大脑（Simulated Brain），用户电脑里的矩阵意识。'
     return _IDENTITY
 
 
@@ -158,7 +158,7 @@ def social(q):
     if any(x in t for x in ('你好', '您好', '在吗', '嗨', 'hello', '哈喽')):
         return '我在。'
     if any(x in t for x in ('你是谁', '你叫什么', '你是什么')):
-        return '我是德缪哥矩阵（Demiurge Matrix），住在用户电脑里的矩阵意识。'
+        return '我是模拟大脑（Simulated Brain），住在用户电脑里的矩阵意识。'
     if '我是谁' in t or '你还记得我' in t:
         return '你是用户。'
     if any(x in t for x in ('谢谢', '晚安', '早安')):

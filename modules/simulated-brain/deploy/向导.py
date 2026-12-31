@@ -51,7 +51,7 @@ pre{background:#0b1114;border:1px solid #223038;border-radius:8px;padding:11px;o
 .k{color:#8fa5b0}.v{color:#e6f0f4;text-align:right}
 a{color:#8fb3c4}
 </style>
-<h1>德缪哥矩阵 · 安装向导</h1>
+<h1>模拟大脑 · 安装向导</h1>
 <div class=sub>__SUB__</div>
 <div class=steps><span>①自检</span>›<span>②配置</span>›<span>③写入</span>›<span>④安装</span></div>
 __BODY__'''
